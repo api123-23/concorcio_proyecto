@@ -1,0 +1,516 @@
+{% extends "base.html" %}
+{% set page = 'carga-datos' %}
+{% block title %}Propietarios{% endblock %}
+
+{% block content %}
+<div class="page-header-row" style="margin-bottom:24px">
+  <div>
+    <h1 class="page-title">Propietarios y Unidades</h1>
+    <p class="page-sub">Gestión de unidades funcionales y propietarios del consorcio.</p>
+  </div>
+  <div style="display:flex;gap:10px">
+    {% if not edificios %}
+    <a href="/edificios" class="btn btn-outline btn-sm">
+      <svg viewBox="0 0 24 24"><path d="M3 21h18M3 7l9-4 9 4M4 7v14M20 7v14"/></svg>
+      Crear Edificio Primero
+    </a>
+    {% endif %}
+    <button class="btn btn-primary" onclick="openModal('modal-add')">
+      <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      Nueva Unidad
+    </button>
+  </div>
+</div>
+
+{% if not edificios %}
+<div class="alert alert-info" style="margin-bottom:20px">
+  <strong>Tip:</strong> Para un cálculo de coeficientes correcto, primero cree su edificio en la sección <a href="/edificios" style="color:var(--blue);font-weight:700">Edificios →</a> y defina sus m² totales. Luego podrá asignar cada unidad a su edificio correspondiente.
+</div>
+{% endif %}
+
+<div style="display:grid;grid-template-columns:1fr 300px;gap:20px;align-items:start">
+
+  <!-- Tabla principal -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Propietarios y Unidades</div>
+        <div class="card-sub">{{ units|length }} unidades · Total {{ '%.2f'|format(total_m2) }} m²</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <!-- Filter by building -->
+        {% if edificios %}
+        <select id="filtro-edif" class="form-control" style="width:180px;padding:7px 10px;font-size:12px" onchange="filtrarPorEdificio(this.value)">
+          <option value="">Todos los edificios</option>
+          {% for e in edificios %}
+          <option value="{{ e.id }}">{{ e.nombre }}</option>
+          {% endfor %}
+        </select>
+        {% endif %}
+      </div>
+    </div>
+    {% if units %}
+    <div class="tbl-wrap">
+      <table id="tabla-units">
+        <thead>
+          <tr>
+            <th>Unidad</th><th>Propietario</th>
+            {% if edificios %}<th>Edificio</th>{% endif %}
+            <th>Categoría</th><th>Estado</th>
+            <th>m² Unidad</th><th>Coeficiente</th><th>Contacto</th><th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for u in units %}
+          <tr data-edif="{{ u.edificio_id or '' }}">
+            <td>
+              <div style="display:flex;align-items:center;gap:10px">
+                <div style="width:32px;height:32px;background:var(--blue-pale2);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:var(--blue);flex-shrink:0">{{ u.unidad[:3] }}</div>
+                <strong style="color:var(--blue)">{{ u.unidad }}</strong>
+              </div>
+            </td>
+            <td>
+              <div style="font-weight:600">{{ u.propietario }}</div>
+              {% if u.telefono %}<div style="font-size:11.5px;color:var(--text3)">{{ u.telefono }}</div>{% endif %}
+            </td>
+            {% if edificios %}
+            <td>
+              {% if u.edificio_nombre and u.edificio_nombre != '—' %}
+              <span class="badge badge-purple">{{ u.edificio_nombre }}</span>
+              {% else %}
+              <span style="color:var(--text3);font-size:12px">Sin asignar</span>
+              {% endif %}
+            </td>
+            {% endif %}
+            <td><span class="badge badge-blue">{{ u.categoria }}</span></td>
+            <td>
+              {% if u.estado_ocupacion == 'Habitada' %}<span class="badge badge-green">Habitada</span>
+              {% elif u.estado_ocupacion == 'Vacía' %}<span class="badge badge-gray">Vacía</span>
+              {% elif u.estado_ocupacion == 'Alquilada' %}<span class="badge badge-orange">Alquilada</span>
+              {% else %}<span class="badge badge-gray">{{ u.estado_ocupacion or '—' }}</span>{% endif %}
+            </td>
+            <td class="td-mono">{{ u.m2_unidad or '—' }} m²</td>
+            <td>
+              <div class="td-mono" style="color:var(--blue);font-weight:700">{{ '%.4f'|format(u.coeficiente|float) }}</div>
+              <div style="font-size:11px;color:var(--text3)">{{ '%.2f'|format(u.coeficiente|float * 100) }}%</div>
+            </td>
+            <td style="font-size:12px;color:var(--text3)">
+              {% if u.email %}<div>{{ u.email }}</div>{% endif %}
+              {% if u.dni_cuit %}<div>CUIT: {{ u.dni_cuit }}</div>{% endif %}
+            </td>
+            <td>
+              <div class="td-actions">
+                <button class="btn btn-outline btn-xs" onclick="editarUnidad('{{ u.id }}')">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                  Editar
+                </button>
+                <button class="btn btn-danger btn-xs" onclick="eliminarUnidad('{{ u.id }}','{{ u.propietario }}')">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+                  Eliminar
+                </button>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty">
+      <div class="empty-icon">🏠</div>
+      <div class="empty-text">No hay unidades registradas.<br>Presione <strong>Nueva Unidad</strong> para comenzar.</div>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Panel lateral -->
+  <div style="display:flex;flex-direction:column;gap:16px">
+
+    <!-- Resumen -->
+    <div class="card">
+      <div class="card-header"><div class="card-title">📊 Resumen</div></div>
+      <div class="card-body" style="padding:16px">
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span style="font-size:13px;color:var(--text2)">Total unidades</span>
+            <span style="font-weight:800;color:var(--blue);font-family:'JetBrains Mono',monospace">{{ units|length }}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span style="font-size:13px;color:var(--text2)">Departamentos</span>
+            <span style="font-weight:700;font-family:'JetBrains Mono',monospace">{{ units|selectattr('categoria','equalto','Departamento')|list|length }}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span style="font-size:13px;color:var(--text2)">Cocheras</span>
+            <span style="font-weight:700;font-family:'JetBrains Mono',monospace">{{ units|selectattr('categoria','equalto','Cochera')|list|length }}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span style="font-size:13px;color:var(--text2)">Habitadas</span>
+            <span style="font-weight:700;color:var(--green);font-family:'JetBrains Mono',monospace">{{ units|selectattr('estado_ocupacion','equalto','Habitada')|list|length }}</span>
+          </div>
+          <div class="divider" style="margin:6px 0"></div>
+          <div>
+            <div style="font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px">m² Totales Globales</div>
+            <div style="font-size:22px;font-weight:800;color:var(--blue);font-family:'JetBrains Mono',monospace">{{ '%.2f'|format(total_m2) }} <span style="font-size:13px">m²</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Edificios rápidos -->
+    {% if edificios %}
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">🏢 Edificios</div>
+        <a href="/edificios" style="font-size:12px;color:var(--blue);font-weight:600;text-decoration:none">Gestionar</a>
+      </div>
+      {% for e in edificios %}
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 18px;border-bottom:1px solid var(--border)">
+        <div>
+          <div style="font-size:13px;font-weight:700">{{ e.nombre }}</div>
+          <div style="font-size:11.5px;color:var(--text3)">{{ e.m2_totales or '?' }} m² · {{ e.cant_unidades }} unidades</div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <!-- Últimas cargadas -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">Últimas Cargadas</div>
+      </div>
+      {% if units %}
+      {% for u in units[-4:]|reverse %}
+      <div style="display:flex;align-items:center;gap:12px;padding:10px 18px;border-bottom:1px solid var(--border)">
+        <div style="width:34px;height:34px;background:var(--blue-pale2);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:var(--blue);flex-shrink:0">{{ u.unidad[:3] }}</div>
+        <div style="min-width:0">
+          <div style="font-size:13px;font-weight:700;color:var(--text)">{{ u.propietario }}</div>
+          <div style="font-size:11.5px;color:var(--text3)">{{ u.m2_unidad or 0 }} m² · {{ '%.2f'|format(u.coeficiente|float * 100) }}%</div>
+        </div>
+      </div>
+      {% endfor %}
+      {% else %}
+      <div class="empty" style="padding:24px"><div class="empty-text" style="font-size:13px">Sin unidades</div></div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- ── MODAL AGREGAR ── -->
+<div class="modal-overlay" id="modal-add">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">➕ Nueva Unidad / Propietario</span>
+      <button class="modal-close" onclick="closeModal('modal-add')">×</button>
+    </div>
+    <div class="modal-body">
+      <div id="add-error" class="alert alert-err" style="display:none"></div>
+
+      <div class="sep-label">Información de Unidad</div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Nombre del Propietario *</label>
+          <input type="text" id="add-propietario" class="form-control" placeholder="Ej. Juan Pérez">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Unidad *</label>
+          <input type="text" id="add-unidad" class="form-control" placeholder="Ej. 4B, Piso 2A">
+        </div>
+      </div>
+      <div class="form-row" style="margin-top:12px">
+        <div class="form-group">
+          <label class="form-label">Categoría</label>
+          <select id="add-categoria" class="form-control">
+            <option>Departamento</option><option>Cochera</option>
+            <option>Local Comercial</option><option>Depósito</option><option>Oficina</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Estado de Ocupación</label>
+          <select id="add-estado" class="form-control">
+            <option>Habitada</option><option>Vacía</option>
+            <option>En Construcción</option><option>Alquilada</option>
+          </select>
+        </div>
+      </div>
+
+      {% if edificios %}
+      <div class="form-group" style="margin-top:12px">
+        <label class="form-label">Edificio</label>
+        <select id="add-edificio" class="form-control" onchange="onEdificioChange(this.value,'add')">
+          <option value="">— Sin asignar —</option>
+          {% for e in edificios %}
+          <option value="{{ e.id }}" data-m2="{{ e.m2_totales }}">{{ e.nombre }} ({{ e.m2_totales }} m²)</option>
+          {% endfor %}
+        </select>
+        <div class="form-hint">Al seleccionar un edificio, los m² totales se precargan automáticamente.</div>
+      </div>
+      {% endif %}
+
+      <div class="sep-label">Dimensiones</div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">m² de la Unidad *</label>
+          <input type="number" id="add-m2" class="form-control" step="0.01" min="0"
+                 placeholder="Ej. 75.50" oninput="calcPreviewCoef('add')">
+        </div>
+        <div class="form-group">
+          <label class="form-label">m² Totales Edificio</label>
+          <input type="number" id="add-m2-edificio" class="form-control" step="0.01" min="0"
+                 placeholder="Ej. 2450.00" oninput="calcPreviewCoef('add')">
+          <div class="form-hint">Se autocompleta al elegir edificio</div>
+        </div>
+      </div>
+
+      <!-- Live coef preview -->
+      <div id="add-coef-preview" style="display:none;margin-top:12px">
+        <div class="coef-box">
+          <div class="coef-label">Coeficiente calculado</div>
+          <div style="display:flex;align-items:baseline;gap:8px;margin-top:4px">
+            <div class="coef-val" id="add-coef-val">—</div>
+            <div style="font-size:12px;color:var(--blue)">(porcentaje de los gastos que pagará esta unidad)</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sep-label">Contacto y Legal</div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Email</label>
+          <input type="email" id="add-email" class="form-control" placeholder="juan@email.com">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Teléfono</label>
+          <input type="text" id="add-tel" class="form-control" placeholder="+54 11...">
+        </div>
+      </div>
+      <div class="form-group" style="margin-top:12px">
+        <label class="form-label">DNI / CUIT</label>
+        <input type="text" id="add-dni" class="form-control" placeholder="20-12345678-9">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('modal-add')">Cancelar</button>
+      <button class="btn btn-primary" onclick="guardarNueva()">
+        <svg viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/></svg>
+        Guardar Unidad
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ── MODAL EDITAR ── -->
+<div class="modal-overlay" id="modal-edit">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">✏️ Editar Unidad / Propietario</span>
+      <button class="modal-close" onclick="closeModal('modal-edit')">×</button>
+    </div>
+    <div class="modal-body">
+      <div id="edit-error" class="alert alert-err" style="display:none"></div>
+      <input type="hidden" id="edit-id">
+
+      <div class="sep-label">Información de Unidad</div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Nombre del Propietario *</label>
+          <input type="text" id="edit-propietario" class="form-control">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Unidad *</label>
+          <input type="text" id="edit-unidad" class="form-control">
+        </div>
+      </div>
+      <div class="form-row" style="margin-top:12px">
+        <div class="form-group">
+          <label class="form-label">Categoría</label>
+          <select id="edit-categoria" class="form-control">
+            <option>Departamento</option><option>Cochera</option>
+            <option>Local Comercial</option><option>Depósito</option><option>Oficina</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Estado de Ocupación</label>
+          <select id="edit-estado" class="form-control">
+            <option>Habitada</option><option>Vacía</option>
+            <option>En Construcción</option><option>Alquilada</option>
+          </select>
+        </div>
+      </div>
+
+      {% if edificios %}
+      <div class="form-group" style="margin-top:12px">
+        <label class="form-label">Edificio</label>
+        <select id="edit-edificio" class="form-control" onchange="onEdificioChange(this.value,'edit')">
+          <option value="">— Sin asignar —</option>
+          {% for e in edificios %}
+          <option value="{{ e.id }}" data-m2="{{ e.m2_totales }}">{{ e.nombre }} ({{ e.m2_totales }} m²)</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% endif %}
+
+      <div class="sep-label">Dimensiones</div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">m² de la Unidad</label>
+          <input type="number" id="edit-m2" class="form-control" step="0.01" min="0" oninput="calcPreviewCoef('edit')">
+        </div>
+        <div class="form-group">
+          <label class="form-label">m² Totales Edificio</label>
+          <input type="number" id="edit-m2-edificio" class="form-control" step="0.01" min="0" oninput="calcPreviewCoef('edit')">
+        </div>
+      </div>
+      <div id="edit-coef-preview" style="display:none;margin-top:12px">
+        <div class="coef-box">
+          <div class="coef-label">Coeficiente resultante</div>
+          <div class="coef-val" id="edit-coef-val">—</div>
+        </div>
+      </div>
+
+      <div class="sep-label">Contacto y Legal</div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Email</label>
+          <input type="email" id="edit-email" class="form-control">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Teléfono</label>
+          <input type="text" id="edit-tel" class="form-control">
+        </div>
+      </div>
+      <div class="form-group" style="margin-top:12px">
+        <label class="form-label">DNI / CUIT</label>
+        <input type="text" id="edit-dni" class="form-control">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('modal-edit')">Cancelar</button>
+      <button class="btn btn-primary" onclick="guardarEdicion()">
+        <svg viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/></svg>
+        Guardar Cambios
+      </button>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+function onEdificioChange(eid, prefix){
+  const sel = document.getElementById(prefix+'-edificio');
+  const opt = sel.options[sel.selectedIndex];
+  const m2 = opt ? opt.getAttribute('data-m2') : '';
+  const m2Field = document.getElementById(prefix+'-m2-edificio');
+  if(m2Field && m2){ m2Field.value = m2; }
+  calcPreviewCoef(prefix);
+}
+
+function calcPreviewCoef(prefix){
+  const m2Unit = parseFloat(document.getElementById(prefix+'-m2').value) || 0;
+  const m2Total = parseFloat(document.getElementById(prefix+'-m2-edificio').value) || 0;
+  const preview = document.getElementById(prefix+'-coef-preview');
+  const valEl = document.getElementById(prefix+'-coef-val');
+  if(m2Unit > 0 && m2Total > 0){
+    const coef = m2Unit / m2Total;
+    valEl.textContent = (coef * 100).toFixed(4) + '%';
+    preview.style.display = 'block';
+  } else {
+    preview.style.display = 'none';
+  }
+}
+
+function guardarNueva(){
+  const fd=new FormData();
+  fd.append('propietario', document.getElementById('add-propietario').value.trim());
+  fd.append('unidad',      document.getElementById('add-unidad').value.trim());
+  fd.append('categoria',   document.getElementById('add-categoria').value);
+  fd.append('estado_ocupacion', document.getElementById('add-estado').value);
+  fd.append('m2_unidad',   document.getElementById('add-m2').value||'0');
+  fd.append('m2_totales_edificio', document.getElementById('add-m2-edificio').value||'0');
+  fd.append('email',       document.getElementById('add-email').value.trim());
+  fd.append('telefono',    document.getElementById('add-tel').value.trim());
+  fd.append('dni_cuit',    document.getElementById('add-dni').value.trim());
+  const edificioSel = document.getElementById('add-edificio');
+  fd.append('edificio_id', edificioSel ? edificioSel.value : '');
+  fetch('/api/unidades',{method:'POST',body:fd})
+    .then(r=>r.json()).then(res=>{
+      if(res.error){document.getElementById('add-error').textContent=res.error;document.getElementById('add-error').style.display='block';return;}
+      toast('Unidad guardada ✓','ok');
+      closeModal('modal-add');
+      setTimeout(()=>location.reload(),600);
+    }).catch(()=>toast('Error al guardar','err'));
+}
+
+function editarUnidad(uid){
+  fetch('/api/unidades/'+uid)
+    .then(r=>r.json()).then(u=>{
+      document.getElementById('edit-id').value=u.id;
+      document.getElementById('edit-propietario').value=u.propietario||'';
+      document.getElementById('edit-unidad').value=u.unidad||'';
+      document.getElementById('edit-m2').value=u.m2_unidad||'';
+      document.getElementById('edit-m2-edificio').value=u.m2_totales_edificio||'';
+      document.getElementById('edit-email').value=u.email||'';
+      document.getElementById('edit-tel').value=u.telefono||'';
+      document.getElementById('edit-dni').value=u.dni_cuit||'';
+      setSelect('edit-categoria', u.categoria);
+      setSelect('edit-estado', u.estado_ocupacion);
+      const editEdif = document.getElementById('edit-edificio');
+      if(editEdif) setSelect('edit-edificio', u.edificio_id||'');
+      calcPreviewCoef('edit');
+      openModal('modal-edit');
+    }).catch(()=>toast('Error al cargar datos','err'));
+}
+
+function setSelect(id, val){
+  const sel=document.getElementById(id);
+  if(!sel) return;
+  for(let i=0;i<sel.options.length;i++){
+    if(sel.options[i].value===val||sel.options[i].text.startsWith(val||'')){sel.selectedIndex=i;break;}
+  }
+}
+
+function guardarEdicion(){
+  const uid=document.getElementById('edit-id').value;
+  const fd=new FormData();
+  fd.append('propietario', document.getElementById('edit-propietario').value.trim());
+  fd.append('unidad',      document.getElementById('edit-unidad').value.trim());
+  fd.append('categoria',   document.getElementById('edit-categoria').value);
+  fd.append('estado_ocupacion', document.getElementById('edit-estado').value);
+  fd.append('m2_unidad',   document.getElementById('edit-m2').value||'0');
+  fd.append('m2_totales_edificio', document.getElementById('edit-m2-edificio').value||'0');
+  fd.append('email',       document.getElementById('edit-email').value.trim());
+  fd.append('telefono',    document.getElementById('edit-tel').value.trim());
+  fd.append('dni_cuit',    document.getElementById('edit-dni').value.trim());
+  const editEdif = document.getElementById('edit-edificio');
+  fd.append('edificio_id', editEdif ? editEdif.value : '');
+  fetch('/api/unidades/'+uid,{method:'PUT',body:fd})
+    .then(r=>r.json()).then(res=>{
+      if(res.error){document.getElementById('edit-error').textContent=res.error;document.getElementById('edit-error').style.display='block';return;}
+      toast('Unidad actualizada ✓','ok');
+      closeModal('modal-edit');
+      setTimeout(()=>location.reload(),600);
+    }).catch(()=>toast('Error al guardar','err'));
+}
+
+function eliminarUnidad(uid, nombre){
+  if(!confirm('¿Eliminar la unidad de '+nombre+'? Esta acción no se puede deshacer.')) return;
+  fetch('/api/unidades/'+uid,{method:'DELETE'})
+    .then(r=>r.json()).then(res=>{
+      if(res.success){toast('Unidad eliminada','ok');setTimeout(()=>location.reload(),600);}
+    }).catch(()=>toast('Error al eliminar','err'));
+}
+
+function filtrarPorEdificio(eid){
+  const rows = document.querySelectorAll('#tabla-units tbody tr');
+  rows.forEach(r=>{
+    if(!eid || r.getAttribute('data-edif') === eid){
+      r.style.display = '';
+    } else {
+      r.style.display = 'none';
+    }
+  });
+}
+</script>
+{% endblock %}

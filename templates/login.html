@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Consorcio V1 — Iniciar Sesión</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{
+  font-family:'Plus Jakarta Sans',sans-serif;
+  min-height:100vh;
+  display:flex;align-items:center;justify-content:center;
+  background:#eef1f8;
+  position:relative;overflow:hidden;
+}
+/* Diagonal stripes background like in screenshot */
+body::before{
+  content:'';position:fixed;inset:0;
+  background:
+    linear-gradient(135deg,#e8edf8 0%,#dfe6f5 40%,#e4eaf7 100%);
+}
+body::after{
+  content:'';position:fixed;
+  right:-100px;top:-80px;
+  width:500px;height:500px;
+  background:linear-gradient(145deg,rgba(29,78,216,.07),transparent 60%);
+  border-radius:50%;
+}
+.topbar{position:fixed;top:0;left:0;right:0;padding:18px 32px;display:flex;justify-content:space-between;align-items:center;z-index:10}
+.logo{font-size:14.5px;font-weight:800;color:#1e3a8a;letter-spacing:-.3px}
+.help-link{font-size:13px;color:#1d4ed8;font-weight:500;cursor:pointer}
+
+.card{
+  position:relative;z-index:5;
+  background:#fff;border-radius:14px;
+  padding:40px 40px 36px;
+  width:100%;max-width:420px;
+  box-shadow:0 4px 40px rgba(29,78,216,.1),0 1px 4px rgba(15,23,42,.07);
+}
+h1{font-size:25px;font-weight:800;color:#1e3a8a;letter-spacing:-.5px;text-align:center}
+.sub{font-size:13.5px;color:#94a3b8;text-align:center;margin-top:4px;margin-bottom:32px}
+
+.field{margin-bottom:18px}
+.field-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:7px}
+label{font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.8px}
+.forgot{font-size:12px;color:#2563eb;cursor:pointer;font-weight:500}
+input{
+  width:100%;padding:10px 14px;
+  border:1.5px solid #e2e8f0;border-radius:8px;
+  font-family:'Plus Jakarta Sans',sans-serif;font-size:13.5px;color:#0f172a;
+  background:#f8fafc;outline:none;
+  transition:border-color .15s,box-shadow .15s;
+}
+input:focus{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.1);background:#fff}
+input::placeholder{color:#94a3b8}
+
+.btn{
+  width:100%;padding:12px;
+  background:#1d4ed8;color:#fff;
+  border:none;border-radius:8px;
+  font-family:'Plus Jakarta Sans',sans-serif;font-size:14px;font-weight:700;
+  cursor:pointer;margin-top:6px;
+  transition:background .15s,box-shadow .15s;
+}
+.btn:hover{background:#1e3a8a;box-shadow:0 4px 18px rgba(29,78,216,.3)}
+
+.err{background:#fee2e2;color:#dc2626;border:1px solid #fca5a5;padding:10px 14px;border-radius:8px;font-size:13px;margin-bottom:16px}
+.demo{background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:10px 14px;border-radius:8px;font-size:12.5px;margin-top:20px}
+.footer{text-align:center;margin-top:22px;font-size:12.5px;color:#94a3b8}
+.footer a{color:#2563eb;text-decoration:none;font-weight:600}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <span class="logo">Consorcio V1</span>
+  <span class="help-link">Ayuda</span>
+</div>
+
+<div class="card">
+  <h1>Bienvenido</h1>
+  <p class="sub">Gestionando la excelencia en administración.</p>
+
+  {% if err %}<div class="err">{{ err }}</div>{% endif %}
+
+  <form method="POST" action="/login">
+    <div class="field">
+      <div class="field-top"><label>Nombre de Usuario</label></div>
+      <input type="email" name="username" placeholder="usuario@consorcio.com" required>
+    </div>
+    <div class="field">
+      <div class="field-top">
+        <label>Contraseña</label>
+        <span class="forgot">¿Olvidaste tu contraseña?</span>
+      </div>
+      <input type="password" name="password" placeholder="••••••••" required>
+    </div>
+    <button type="submit" class="btn">Iniciar Sesión</button>
+  </form>
+
+  <div class="demo"><strong>Demo:</strong> admin@consorcio.com &nbsp;/&nbsp; admin123</div>
+  <p class="footer">¿No tienes una cuenta? <a href="#">Contacta a Soporte</a></p>
+</div>
+</body>
+</html>

@@ -1,0 +1,340 @@
+{% extends "base.html" %}
+{% set page = 'cobranzas' %}
+{% block title %}Cobranzas{% endblock %}
+
+{% block content %}
+<div class="page-header-row" style="margin-bottom:24px">
+  <div>
+    <h1 class="page-title">Gestión de Cobranzas</h1>
+    <p class="page-sub">Monitoreo y validación de ingresos mensuales · {{ mes_actual }}</p>
+  </div>
+  <div style="display:flex;gap:10px;align-items:center">
+    <div class="tabs">
+      <a href="/cobranzas?filtro=todos"      class="tab-btn {% if filtro=='todos' %}active{% endif %}">Todos</a>
+      <a href="/cobranzas?filtro=pendientes" class="tab-btn {% if filtro=='pendientes' %}active{% endif %}">Solo Pendientes</a>
+      <a href="/cobranzas?filtro=validados"  class="tab-btn {% if filtro=='validados' %}active{% endif %}">Solo Validados</a>
+    </div>
+    <button class="btn btn-outline btn-sm" onclick="validacionMasiva()">
+      <svg viewBox="0 0 24 24" width="14" height="14"><polyline points="20 6 9 17 4 12"/></svg>
+      Validación Masiva
+    </button>
+  </div>
+</div>
+
+<div style="display:grid;grid-template-columns:1fr 300px;gap:20px;align-items:start">
+
+  <!-- Columna principal -->
+  <div style="display:flex;flex-direction:column;gap:16px">
+
+    <!-- Stats -->
+    <div class="stats-row" style="grid-template-columns:repeat(4,1fr);margin-bottom:0">
+      <div class="stat" style="border-left:4px solid var(--blue)">
+        <div class="stat-label">Total Unidades</div>
+        <div class="stat-val blue">{{ total }}</div>
+      </div>
+      <div class="stat" style="border-left:4px solid var(--green)">
+        <div class="stat-label">✅ Validados</div>
+        <div class="stat-val green">{{ pagadas }}</div>
+      </div>
+      <div class="stat" style="border-left:4px solid var(--orange)">
+        <div class="stat-label">⏳ Pendientes</div>
+        <div class="stat-val orange">{{ pendientes }}</div>
+      </div>
+      <div class="stat" style="border-left:4px solid var(--red)">
+        <div class="stat-label">💰 Deuda Pendiente</div>
+        <div class="stat-val" style="font-size:16px;color:var(--red)">{{ fmt_ars(total_deuda) }}</div>
+      </div>
+    </div>
+
+    <!-- Progress bar -->
+    {% if total > 0 %}
+    <div class="card">
+      <div class="card-body" style="padding:18px 22px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+          <span style="font-size:13px;font-weight:700">Progreso de Cobranza del Mes</span>
+          <span style="font-size:15px;font-weight:800;color:var(--blue);font-family:'JetBrains Mono',monospace">
+            {{ ((pagadas / total * 100)|round(1)) if total > 0 else 0 }}%
+          </span>
+        </div>
+        <div class="prog-track">
+          <div class="prog-bar blue" style="width:{{ ((pagadas / total * 100)|round(1)) if total > 0 else 0 }}%"></div>
+        </div>
+        <div style="margin-top:8px;font-size:12px;color:var(--text3)">
+          {{ pagadas }} de {{ total }} unidades confirmadas
+          · Recaudado: <strong style="color:var(--green)">{{ fmt_ars(recaudado) }}</strong>
+          {% if total_mes > 0 %}
+          · Total expensas: <strong style="color:var(--blue)">{{ fmt_ars(total_mes) }}</strong>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    {% endif %}
+
+    {% if total_mes == 0 and total > 0 %}
+    <div class="alert alert-info">
+      <strong>📋 Tip:</strong> No hay gastos cargados para este mes. Para calcular automáticamente el saldo de cada unidad, primero ingrese los gastos del mes en la sección <a href="/gastos" style="color:var(--blue);font-weight:700">Gastos →</a>.
+    </div>
+    {% endif %}
+
+    <!-- Tabla de pagos -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">Registro de Pagos</div>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-ghost btn-sm" onclick="recalcularSaldos()">
+            <svg viewBox="0 0 24 24" width="14" height="14"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            Recalcular Saldos
+          </button>
+          <button class="btn btn-ghost btn-sm" onclick="resetMes()">↺ Nuevo Mes</button>
+        </div>
+      </div>
+      {% if cobranzas %}
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Unidad</th><th>Propietario</th>
+              <th>Saldo Pendiente</th><th>Monto Pagado</th>
+              <th>Fecha</th><th>Estado</th><th style="text-align:center">¿Pagó?</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for c in cobranzas %}
+            <tr id="cob-{{ c.unidad_id }}" class="{% if c.pagado %}cob-pagado{% endif %}">
+              <td>
+                <div style="display:flex;align-items:center;gap:10px">
+                  <div style="width:34px;height:34px;background:var(--blue-pale2);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:var(--blue);flex-shrink:0">
+                    {{ c.unidad[:4] }}
+                  </div>
+                  <div>
+                    <strong style="color:var(--blue)">{{ c.unidad }}</strong>
+                    {% if c.edificio_nombre %}
+                    <div style="font-size:11px;color:var(--text3)">{{ c.edificio_nombre }}</div>
+                    {% endif %}
+                  </div>
+                </div>
+              </td>
+              <td>{{ c.propietario }}</td>
+              <td>
+                {% if c.pagado %}
+                <span style="color:var(--text3);font-size:12px">—</span>
+                {% elif c.saldo_pendiente and c.saldo_pendiente > 0 %}
+                <div style="font-family:'JetBrains Mono',monospace;font-weight:800;color:var(--orange);font-size:14px">
+                  {{ fmt_ars(c.saldo_pendiente) }}
+                </div>
+                <div style="font-size:10.5px;color:var(--text3)">según gastos del mes</div>
+                {% else %}
+                <span style="color:var(--text3);font-size:12px">Sin gastos</span>
+                {% endif %}
+              </td>
+              <td>
+                <input type="number" step="0.01" min="0"
+                  id="monto-{{ c.unidad_id }}"
+                  value="{{ c.monto_pagado if c.monto_pagado else (c.saldo_pendiente if c.saldo_pendiente and not c.pagado else '') }}"
+                  class="form-control" style="width:130px;padding:6px 10px;font-size:12.5px"
+                  placeholder="$ 0.00"
+                  {% if c.pagado %}disabled{% endif %}>
+              </td>
+              <td id="fecha-{{ c.unidad_id }}" style="font-size:12px;color:var(--text2)">
+                {{ c.fecha_pago if c.fecha_pago else '—' }}
+              </td>
+              <td id="badge-{{ c.unidad_id }}">
+                {% if c.pagado %}
+                <span class="badge badge-green">VALIDADO</span>
+                {% else %}
+                <span class="badge badge-orange">PENDIENTE</span>
+                {% endif %}
+              </td>
+              <td style="text-align:center">
+                <label class="toggle">
+                  <input type="checkbox" id="chk-{{ c.unidad_id }}"
+                    {% if c.pagado %}checked{% endif %}
+                    onchange="togglePago('{{ c.unidad_id }}', this)">
+                  <span class="toggle-track"></span>
+                  <span class="toggle-thumb"></span>
+                </label>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty">
+        <div class="empty-icon">🏠</div>
+        <div class="empty-text">
+          {% if filtro != 'todos' %}No hay registros en este filtro.
+          {% else %}No hay unidades registradas. <a href="/carga-datos" style="color:var(--blue)">Ir a Propietarios →</a>{% endif %}
+        </div>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Pendientes críticos -->
+    {% set criticos = cobranzas|selectattr('pagado','equalto',false)|list %}
+    {% if criticos and filtro != 'validados' %}
+    <div class="card" style="border-left:4px solid var(--red)">
+      <div class="card-header" style="background:#fff5f5;border-radius:var(--r) var(--r) 0 0">
+        <div class="card-title" style="color:var(--red)">⚠️ Pendientes Críticos</div>
+        <span style="font-size:12px;color:var(--red)">{{ criticos|length }} sin validar</span>
+      </div>
+      <div style="padding:14px 18px;display:flex;flex-wrap:wrap;gap:10px">
+        {% for c in criticos[:6] %}
+        <div style="background:var(--red-bg);border:1px solid #fca5a5;border-radius:var(--r-sm);padding:10px 14px;min-width:170px">
+          <div style="font-size:13px;font-weight:800;color:var(--red)">{{ c.unidad }}</div>
+          <div style="font-size:11.5px;color:var(--text2);margin-top:2px">{{ c.propietario }}</div>
+          {% if c.saldo_pendiente and c.saldo_pendiente > 0 %}
+          <div style="font-size:12px;font-weight:800;color:var(--red);font-family:'JetBrains Mono',monospace;margin-top:4px">{{ fmt_ars(c.saldo_pendiente) }}</div>
+          {% endif %}
+          <button onclick="intimar('{{ c.unidad }}','{{ c.propietario }}')"
+            style="margin-top:8px;background:var(--red);color:#fff;border:none;border-radius:5px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit">
+            ✉ INTIMAR
+          </button>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Panel derecho -->
+  <div style="display:flex;flex-direction:column;gap:16px">
+
+    <!-- Recaudación total -->
+    <div class="card" style="background:var(--blue);color:#fff;border:none">
+      <div class="card-body" style="padding:22px">
+        <div style="font-size:10px;font-weight:700;opacity:.7;text-transform:uppercase;letter-spacing:1px;margin-bottom:4px">Recaudación Total</div>
+        <div style="font-size:11px;opacity:.7;margin-bottom:10px">{{ mes_actual }}</div>
+        <div style="font-size:28px;font-weight:800;font-family:'JetBrains Mono',monospace;letter-spacing:-1px;line-height:1">{{ fmt_ars(recaudado) }}</div>
+        {% if total_mes > 0 %}
+        <div style="margin-top:8px;font-size:11.5px;opacity:.7">de {{ fmt_ars(total_mes) }} total facturado</div>
+        {% endif %}
+        <div style="margin-top:14px">
+          <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+            <span style="font-size:12px;opacity:.75">Validados</span>
+            <span style="font-size:12px;font-weight:700">{{ ((pagadas/total*100)|round(0)|int) if total > 0 else 0 }}%</span>
+          </div>
+          <div style="background:rgba(255,255,255,.25);border-radius:100px;height:6px">
+            <div style="height:100%;width:{{ ((pagadas/total*100)|round(0)|int) if total > 0 else 0 }}%;background:#fff;border-radius:100px"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Expensas del mes -->
+    {% if total_mes > 0 %}
+    <div class="card">
+      <div class="card-body" style="padding:18px">
+        <div style="font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.8px;margin-bottom:6px">Total Gastos del Mes</div>
+        <div style="font-size:22px;font-weight:800;color:var(--text);font-family:'JetBrains Mono',monospace">{{ fmt_ars(total_mes) }}</div>
+        <a href="/gastos" style="font-size:12px;color:var(--blue);text-decoration:none;font-weight:600;display:block;margin-top:8px">Ver desglose de gastos →</a>
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- Últimas validaciones -->
+    {% set validados = cobranzas|selectattr('pagado','equalto',true)|list %}
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">Últimas Validaciones</div>
+        <a href="/cobranzas?filtro=validados" style="font-size:12px;color:var(--blue);text-decoration:none;font-weight:600">Ver todas</a>
+      </div>
+      {% if validados %}
+      {% for c in validados[-4:]|reverse %}
+      <div style="display:flex;align-items:center;gap:12px;padding:11px 18px;border-bottom:1px solid var(--border)">
+        <div style="width:28px;height:28px;background:var(--green-bg);border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:13px;font-weight:700">{{ c.unidad }}</div>
+          <div style="font-size:11.5px;color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ c.propietario }}</div>
+        </div>
+        <div style="text-align:right;flex-shrink:0">
+          <div style="font-size:12px;font-weight:700;color:var(--green);font-family:'JetBrains Mono',monospace">{{ fmt_ars(c.monto_pagado) }}</div>
+          <div style="font-size:10.5px;color:var(--text3)">{{ c.fecha_pago[:10] if c.fecha_pago else '' }}</div>
+        </div>
+      </div>
+      {% endfor %}
+      {% else %}
+      <div class="empty" style="padding:24px"><div class="empty-text" style="font-size:13px">Sin validaciones aún</div></div>
+      {% endif %}
+    </div>
+
+    <!-- Info -->
+    <div class="info-box">
+      <span class="info-box-icon">ℹ</span>
+      <div class="info-box-text">
+        El <strong>Saldo Pendiente</strong> se calcula automáticamente multiplicando el <strong>coeficiente de la unidad</strong> por el total de gastos del mes. Asegúrese de tener los gastos cargados para que los montos sean precisos.
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function togglePago(uid, checkbox){
+  const fd = new FormData();
+  const mp = document.getElementById('monto-'+uid);
+  fd.append('monto_pagado', mp ? mp.value || '0' : '0');
+  fetch('/api/cobranzas/'+uid+'/toggle',{method:'POST',body:fd})
+    .then(r=>r.json()).then(res=>{
+      if(res.error){toast(res.error,'err');checkbox.checked=!checkbox.checked;return;}
+      const badge = document.getElementById('badge-'+uid);
+      const fecha = document.getElementById('fecha-'+uid);
+      const montoInput = document.getElementById('monto-'+uid);
+      if(res.pagado){
+        badge.innerHTML='<span class="badge badge-green">VALIDADO</span>';
+        fecha.textContent = res.fecha_pago||'—';
+        if(montoInput) montoInput.disabled = true;
+        toast('Pago validado ✓','ok');
+      } else {
+        badge.innerHTML='<span class="badge badge-orange">PENDIENTE</span>';
+        fecha.textContent = '—';
+        if(montoInput){montoInput.disabled=false;montoInput.value='';}
+        toast('Marcado como pendiente','ok');
+      }
+      setTimeout(()=>location.reload(),1000);
+    }).catch(()=>{toast('Error','err');checkbox.checked=!checkbox.checked;});
+}
+
+function resetMes(){
+  if(!confirm('¿Resetear todos los pagos a Pendiente para comenzar un nuevo mes?\n\nEsto no elimina los gastos, solo reinicia los estados de cobranza.')) return;
+  fetch('/api/cobranzas/reset',{method:'POST'})
+    .then(r=>r.json()).then(res=>{
+      if(res.success){toast('Mes reseteado ✓','ok');setTimeout(()=>location.reload(),700);}
+    }).catch(()=>toast('Error','err'));
+}
+
+function recalcularSaldos(){
+  fetch('/api/cobranzas/recalc',{method:'POST'})
+    .then(r=>r.json()).then(res=>{
+      if(res.success){toast('Saldos actualizados ✓','ok');setTimeout(()=>location.reload(),700);}
+    }).catch(()=>toast('Error','err'));
+}
+
+function validacionMasiva(){
+  if(!confirm('¿Validar TODOS los pagos pendientes como pagados con el saldo calculado?')) return;
+  const toggles = document.querySelectorAll('.toggle input:not(:checked)');
+  let promises = [];
+  toggles.forEach(chk=>{
+    const uid = chk.id.replace('chk-','');
+    const fd = new FormData();
+    const mp = document.getElementById('monto-'+uid);
+    if(mp) fd.append('monto_pagado', mp.value || '0');
+    promises.push(
+      fetch('/api/cobranzas/'+uid+'/toggle',{method:'POST',body:fd}).then(r=>r.json())
+    );
+  });
+  Promise.all(promises).then(()=>{
+    toast('Validación masiva completada ✓','ok');
+    setTimeout(()=>location.reload(),700);
+  });
+}
+
+function intimar(unidad, propietario){
+  toast('Intimación registrada para '+propietario+' ('+unidad+')','ok');
+}
+</script>
+{% endblock %}

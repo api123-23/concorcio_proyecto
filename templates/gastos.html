@@ -1,0 +1,293 @@
+{% extends "base.html" %}
+{% set page = 'gastos' %}
+{% block title %}Gastos{% endblock %}
+
+{% block content %}
+<div class="page-header-row" style="margin-bottom:24px">
+  <div>
+    <h1 class="page-title">Gestión de Gastos</h1>
+    <p class="page-sub">Registra y controla los egresos del consorcio con precisión contable.</p>
+  </div>
+  <div style="display:flex;gap:10px;align-items:center">
+    <!-- Filtro por mes -->
+    <form method="GET" action="/gastos" style="display:flex;align-items:center;gap:8px">
+      <label style="font-size:12px;font-weight:700;color:var(--text2)">Mes:</label>
+      <input type="month" name="mes" value="{{ mes_filter }}" class="form-control" style="width:160px;padding:7px 10px"
+             onchange="this.form.submit()">
+    </form>
+    <button class="btn btn-primary" onclick="openModal('modal-gasto')">
+      <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      Nuevo Gasto
+    </button>
+  </div>
+</div>
+
+<!-- Stats del mes -->
+{% set mant = gastos|selectattr('categoria','equalto','Mantenimiento')|sum(attribute='monto') if gastos else 0 %}
+{% set serv = gastos|selectattr('categoria','equalto','Servicios')|sum(attribute='monto') if gastos else 0 %}
+{% set sued = gastos|selectattr('categoria','equalto','Sueldos')|sum(attribute='monto') if gastos else 0 %}
+<div class="stats-row" style="grid-template-columns:repeat(4,1fr)">
+  <div class="stat" style="border-top:3px solid var(--blue)">
+    <div class="stat-label">💡 Servicios</div>
+    <div class="stat-val" style="font-size:20px">{{ fmt_ars(serv) }}</div>
+  </div>
+  <div class="stat" style="border-top:3px solid var(--orange)">
+    <div class="stat-label">🔧 Mantenimiento</div>
+    <div class="stat-val" style="font-size:20px">{{ fmt_ars(mant) }}</div>
+  </div>
+  <div class="stat" style="border-top:3px solid var(--yellow)">
+    <div class="stat-label">👷 Sueldos</div>
+    <div class="stat-val" style="font-size:20px">{{ fmt_ars(sued) }}</div>
+  </div>
+  <div class="stat" style="border-top:3px solid var(--green)">
+    <div class="stat-label">📋 Total del Mes</div>
+    <div class="stat-val" style="font-size:20px;color:var(--text)">{{ fmt_ars(total_mes) }}</div>
+  </div>
+</div>
+
+<div style="display:grid;grid-template-columns:340px 1fr;gap:20px;align-items:start">
+
+  <!-- Formulario lateral -->
+  <div style="display:flex;flex-direction:column;gap:16px">
+    <div class="card">
+      <div class="card-header"><div class="card-title">➕ Nuevo Gasto Profesional</div></div>
+      <div class="card-body">
+        <div id="gasto-error" class="alert alert-err" style="display:none"></div>
+        <div class="form-group" style="margin-bottom:12px">
+          <label class="form-label">Descripción *</label>
+          <input type="text" id="g-desc" class="form-control" placeholder="Ej. Luz del mes de mayo">
+        </div>
+        <div class="form-row" style="margin-bottom:12px">
+          <div class="form-group">
+            <label class="form-label">Categoría</label>
+            <select id="g-cat" class="form-control">
+              <option>Servicios</option>
+              <option>Mantenimiento</option>
+              <option>Sueldos</option>
+              <option>Limpieza</option>
+              <option>Seguros</option>
+              <option>Administrativos</option>
+              <option>Otros</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Estado</label>
+            <select id="g-estado" class="form-control">
+              <option>Pendiente</option>
+              <option>Pagado</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row" style="margin-bottom:12px">
+          <div class="form-group">
+            <label class="form-label">Monto ($) *</label>
+            <input type="number" id="g-monto" class="form-control" placeholder="0.00" step="0.01" min="0">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Fecha</label>
+            <input type="date" id="g-fecha" class="form-control" value="{{ today }}">
+          </div>
+        </div>
+
+        <!-- Tipo Ordinario / Extraordinario -->
+        <div class="form-group" style="margin-bottom:12px">
+          <label class="form-label">Tipo</label>
+          <div style="display:flex;gap:4px;background:var(--bg);border-radius:var(--r-sm);padding:3px">
+            <button type="button" id="tipo-ord" onclick="setTipo('Ordinario')"
+              style="flex:1;padding:7px;border-radius:6px;border:none;cursor:pointer;font-family:inherit;font-size:12.5px;font-weight:700;background:var(--blue);color:#fff;transition:all .15s">Ord.</button>
+            <button type="button" id="tipo-ext" onclick="setTipo('Extraordinario')"
+              style="flex:1;padding:7px;border-radius:6px;border:none;cursor:pointer;font-family:inherit;font-size:12.5px;font-weight:700;background:transparent;color:var(--text2);transition:all .15s">Extra.</button>
+          </div>
+        </div>
+        <input type="hidden" id="g-tipo" value="Ordinario">
+
+        <div class="form-group" style="margin-bottom:16px">
+          <label class="form-label">Notas</label>
+          <input type="text" id="g-notas" class="form-control" placeholder="Observaciones opcionales">
+        </div>
+
+        <button class="btn btn-primary btn-full" onclick="guardarGasto()">
+          <svg viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          Registrar Gasto
+        </button>
+      </div>
+    </div>
+
+    <!-- Cálculo coeficiente -->
+    {% if total_mes > 0 and dist %}
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">📊 Cálculo de Coeficiente</div>
+        <span style="font-size:11px;color:var(--text3)">Resultado proporcional</span>
+      </div>
+      <div class="card-body" style="padding:16px">
+        <div style="font-size:11px;color:var(--text3);margin-bottom:6px">Total edificio · {{ fmt_ars(total_mes) }}</div>
+        <div style="font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.7px;margin-bottom:10px">Distribución por unidad</div>
+        {% for d in dist[:6] %}
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border)">
+          <div>
+            <div style="font-size:13px;font-weight:700">{{ d.unidad }}</div>
+            <div style="font-size:11px;color:var(--text3)">{{ d.propietario[:18] }}</div>
+          </div>
+          <div style="text-align:right">
+            <div style="font-size:13px;font-weight:800;color:var(--blue);font-family:'JetBrains Mono',monospace">{{ fmt_ars(d.monto) }}</div>
+            <div style="font-size:10.5px;color:var(--text3)">{{ '%.4f'|format(d.coeficiente|float) }}</div>
+          </div>
+        </div>
+        {% endfor %}
+        {% if dist|length > 6 %}
+        <div style="text-align:center;font-size:12px;color:var(--text3);padding:8px">+ {{ dist|length - 6 }} más</div>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Tabla de gastos -->
+  <div style="display:flex;flex-direction:column;gap:16px">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Gastos Recientes</div>
+          <div class="card-sub">
+            {% set mes_parts = mes_filter.split('-') %}
+            {{ ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'][mes_parts[1]|int - 1] }} {{ mes_parts[0] }}
+            · {{ gastos|length }} registro{% if gastos|length != 1 %}s{% endif %}
+          </div>
+        </div>
+        <!-- Meses disponibles -->
+        {% if meses %}
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          {% for m in meses[:6] %}
+          {% set mp = m.split('-') %}
+          <a href="/gastos?mes={{ m }}"
+             class="btn btn-xs {% if m == mes_filter %}btn-primary{% else %}btn-ghost{% endif %}">
+            {{ ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'][mp[1]|int - 1] }} {{ mp[0] }}
+          </a>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+
+      {% if gastos %}
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Comprobante</th><th>Descripción</th><th>Fecha</th>
+              <th>Monto</th><th>Estado</th><th>Tipo</th><th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for g in gastos|reverse %}
+            <tr id="gasto-{{ g.id }}">
+              <td>
+                <div style="width:32px;height:32px;background:var(--blue-pale2);border-radius:8px;display:flex;align-items:center;justify-content:center">
+                  {% if g.categoria == 'Servicios' %}⚡
+                  {% elif g.categoria == 'Mantenimiento' %}🔧
+                  {% elif g.categoria == 'Sueldos' %}👷
+                  {% elif g.categoria == 'Limpieza' %}🧹
+                  {% else %}📄{% endif %}
+                </div>
+              </td>
+              <td>
+                <div style="font-weight:600">{{ g.descripcion }}</div>
+                <div style="font-size:11.5px;color:var(--text3)">{{ g.categoria }}</div>
+              </td>
+              <td style="font-size:12px;color:var(--text2)">{{ g.fecha }}</td>
+              <td class="td-mono" style="font-weight:700;color:var(--text)">{{ fmt_ars(g.monto) }}</td>
+              <td>
+                {% if g.estado == 'Pagado' %}<span class="badge badge-green">PAGADO</span>
+                {% else %}<span class="badge badge-orange">PENDIENTE</span>{% endif %}
+              </td>
+              <td>
+                {% if g.tipo == 'Ordinario' %}<span class="tag-ord">Ord.</span>
+                {% else %}<span class="tag-ext">Ext.</span>{% endif %}
+              </td>
+              <td>
+                <button class="btn btn-danger btn-xs" onclick="eliminarGasto('{{ g.id }}')">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+                </button>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty">
+        <div class="empty-icon">💳</div>
+        <div class="empty-text">No hay gastos registrados para este mes.<br>Use el formulario para agregar el primero.</div>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Distribución completa si hay datos -->
+    {% if dist and total_mes > 0 %}
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">Distribución Proporcional por Coeficiente</div>
+        <span style="font-size:12px;color:var(--text3)">Total: {{ fmt_ars(total_mes) }}</span>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Unidad</th><th>Propietario</th><th>m²</th><th>Coeficiente</th><th>Corresponde</th></tr></thead>
+          <tbody>
+            {% for d in dist %}
+            <tr>
+              <td><strong style="color:var(--blue)">{{ d.unidad }}</strong></td>
+              <td>{{ d.propietario }}</td>
+              <td class="td-mono">{{ d.m2 }}</td>
+              <td class="td-mono" style="color:var(--text3)">{{ '%.4f'|format(d.coeficiente|float) }}</td>
+              <td class="td-mono" style="font-weight:800;color:var(--blue)">{{ fmt_ars(d.monto) }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let tipoActual = 'Ordinario';
+function setTipo(t){
+  tipoActual = t;
+  document.getElementById('g-tipo').value = t;
+  document.getElementById('tipo-ord').style.background = t==='Ordinario' ? 'var(--blue)' : 'transparent';
+  document.getElementById('tipo-ord').style.color      = t==='Ordinario' ? '#fff' : 'var(--text2)';
+  document.getElementById('tipo-ext').style.background = t==='Extraordinario' ? 'var(--blue)' : 'transparent';
+  document.getElementById('tipo-ext').style.color      = t==='Extraordinario' ? '#fff' : 'var(--text2)';
+}
+
+function guardarGasto(){
+  const fd = new FormData();
+  fd.append('descripcion', document.getElementById('g-desc').value.trim());
+  fd.append('categoria',   document.getElementById('g-cat').value);
+  fd.append('estado',      document.getElementById('g-estado').value);
+  fd.append('monto',       document.getElementById('g-monto').value || '0');
+  fd.append('fecha',       document.getElementById('g-fecha').value);
+  fd.append('tipo',        document.getElementById('g-tipo').value);
+  fd.append('notas',       document.getElementById('g-notas').value.trim());
+  fetch('/api/gastos',{method:'POST',body:fd})
+    .then(r=>r.json()).then(res=>{
+      if(res.error){document.getElementById('gasto-error').textContent=res.error;document.getElementById('gasto-error').style.display='block';return;}
+      toast('Gasto registrado ✓','ok');
+      ['g-desc','g-monto','g-notas'].forEach(id=>document.getElementById(id).value='');
+      setTimeout(()=>location.reload(),600);
+    }).catch(()=>toast('Error al guardar','err'));
+}
+
+function eliminarGasto(gid){
+  if(!confirm('¿Eliminar este gasto?')) return;
+  fetch('/api/gastos/'+gid,{method:'DELETE'})
+    .then(r=>r.json()).then(res=>{
+      if(res.success){document.getElementById('gasto-'+gid).remove();toast('Gasto eliminado','ok');}
+    }).catch(()=>toast('Error','err'));
+}
+</script>
+{% endblock %}
